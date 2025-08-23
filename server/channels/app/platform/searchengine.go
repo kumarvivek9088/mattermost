@@ -8,7 +8,7 @@ import (
 	"github.com/mattermost/mattermost/server/public/shared/mlog"
 )
 
-func (ps *PlatformService) StartSearchEngine() (string, string) {
+func (ps *PlatformService) StartSearchEngine() string {
 	if ps.SearchEngine.ElasticsearchEngine != nil && ps.SearchEngine.ElasticsearchEngine.IsEnabled() {
 		ps.Go(func() {
 			if err := ps.SearchEngine.ElasticsearchEngine.Start(); err != nil {
@@ -52,30 +52,7 @@ func (ps *PlatformService) StartSearchEngine() (string, string) {
 		}
 	})
 
-	licenseListenerId := ps.AddLicenseListener(func(oldLicense, newLicense *model.License) {
-		if ps.SearchEngine == nil {
-			return
-		}
-		if oldLicense == nil && newLicense != nil {
-			if ps.SearchEngine.ElasticsearchEngine != nil && ps.SearchEngine.ElasticsearchEngine.IsActive() {
-				ps.Go(func() {
-					if err := ps.SearchEngine.ElasticsearchEngine.Start(); err != nil {
-						ps.Log().Error(err.Error())
-					}
-				})
-			}
-		} else if oldLicense != nil && newLicense == nil {
-			if ps.SearchEngine.ElasticsearchEngine != nil {
-				ps.Go(func() {
-					if err := ps.SearchEngine.ElasticsearchEngine.Stop(); err != nil {
-						ps.Log().Error(err.Error())
-					}
-				})
-			}
-		}
-	})
-
-	return configListenerId, licenseListenerId
+	return configListenerId
 }
 
 func (ps *PlatformService) StopSearchEngine() {

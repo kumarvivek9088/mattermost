@@ -43,7 +43,7 @@ type PlatformService struct {
 
 	WebSocketRouter *WebSocketRouter
 
-	configStore *config.Store
+	configStore *config.Store // Corrected
 	
 	filestore       filestore.FileBackend
 	exportFilestore filestore.FileBackend
@@ -71,15 +71,8 @@ type PlatformService struct {
 	metrics *platformMetrics
 	metricsIFace einterfaces.MetricsInterface
 
-	featureFlagSynchronizerMutex sync.Mutex
-	featureFlagSynchronizer *featureflag.Synchronizer
-	featureFlagStopped chan struct{}
 	telemetryId string
 	configListenerId string
-	licenseListenerId string
-
-	clusterLeaderListeners sync.Map
-	clusterIFace einterfaces.ClusterInterface
 	Busy *Busy
 
 	SearchEngine *searchengine.Broker
@@ -107,6 +100,9 @@ type PlatformService struct {
 	// This is a test mode setting used to enable Redis
 	// without a license.
 	forceEnableRedis bool
+
+	clusterLeaderListeners sync.Map
+	clusterIFace einterfaces.ClusterInterface
 
 	pdpService einterfaces.PolicyDecisionPointInterface
 }
