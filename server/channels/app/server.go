@@ -458,24 +458,10 @@ func NewServer(options ...Option) (*Server, error) {
 
 	s.initPostMetadata()
 
-	// Dump the image cache if the proxy settings have changed. (need switch URLs to the correct proxy)
-	s.platform.AddConfigListener(func(oldCfg, newCfg *model.Config) {
-		if (oldCfg.ImageProxySettings.Enable != newCfg.ImageProxySettings.Enable) ||
-			(oldCfg.ImageProxySettings.ImageProxyType != newCfg.ImageProxySettings.ImageProxyType) ||
-			(oldCfg.ImageProxySettings.RemoteImageProxyURL != newCfg.ImageProxySettings.RemoteImageProxyURL) ||
-			(oldCfg.ImageProxySettings.RemoteImageProxyOptions != newCfg.ImageProxySettings.RemoteImageProxyOptions) {
-			if err = s.openGraphDataCache.Purge(); err != nil {
-				mlog.Error("Failed to purge Open Graph data cache after config change", mlog.Err(err))
-			}
-		}
-	})
-
 	return s, nil
 }
 
 func (s *Server) runJobs() {
-	s.runLicenseExpirationCheckJob()
-
 	s.Go(func() {
 		appInstance := New(ServerConnector(s.Channels()))
 		runDNDStatusExpireJob(appInstance)
@@ -511,11 +497,6 @@ func (s *Server) runJobs() {
 	s.Go(func() {
 		runConfigCleanupJob(s)
 	})
-	s.Go(func() {
-		runCloudUserCountReportJob(s)
-	})
-
-	if complianceI := s.Channels().Compliance; complianceI != nil {
 		go complianceI.StartComplianceDailyJob()
 	}
 
@@ -549,21 +530,14 @@ func (s *Server) Channels() *Channels {
 func (s *Server) startInterClusterServices(license *model.License) error {
 	if license == nil {
 		mlog.Debug("No license provided; Remote Cluster services disabled")
-		return nil
+		// Continue to start the service, it might still be useful without a license in certain configurations or future features.
 	}
 
 	// Remote Cluster service
 
-	// License check (assume enabled if shared channels enabled)
-	if !license.HasRemoteClusterService() && !license.HasSharedChannels() {
-		mlog.Debug("License does not have Remote Cluster services enabled")
-		return nil
-	}
-
 	// Config check
 	if !*s.platform.Config().ConnectedWorkspacesSettings.EnableRemoteClusterService && !*s.platform.Config().ConnectedWorkspacesSettings.EnableSharedChannels {
 		mlog.Debug("Remote Cluster Service disabled via config")
-		return nil
 	}
 
 	var err error
@@ -582,12 +556,6 @@ func (s *Server) startInterClusterServices(license *model.License) error {
 	s.serviceMux.Unlock()
 
 	// Shared Channels service (depends on remote cluster service)
-
-	// License check
-	if !license.HasSharedChannels() {
-		mlog.Debug("License does not have shared channels enabled")
-		return nil
-	}
 
 	// Config check
 	if !*s.platform.Config().ConnectedWorkspacesSettings.EnableSharedChannels {
@@ -642,8 +610,6 @@ func (s *Server) Shutdown() {
 	defer sentry.Flush(2 * time.Second)
 
 	s.RemoveLicenseListener(s.loggerLicenseListenerId)
-	s.RemoveClusterLeaderChangedListener(s.clusterLeaderListenerId)
-
 	err := s.telemetryService.Shutdown()
 	if err != nil {
 		s.Log().Warn("Unable to cleanly shutdown telemetry client", mlog.Err(err))
@@ -1186,13 +1152,6 @@ func runConfigCleanupJob(s *Server) {
 	}, time.Hour*24)
 }
 
-func (s *Server) runLicenseExpirationCheckJob() {
-	s.doLicenseExpirationCheck()
-	model.CreateRecurringTask("License Expiration Check", func() {
-		s.doLicenseExpirationCheck()
-	}, time.Hour*24)
-}
-
 func runReportToAWSMeterJob(s *Server) {
 	model.CreateRecurringTask("Collect and send usage report to AWS Metering Service", func() {
 		doReportUsageToAWSMeteringService(s)
@@ -1215,13 +1174,6 @@ func doReportUsageToAWSMeteringService(s *Server) {
 
 func doSecurity(s *Server) {
 	s.DoSecurityUpdateCheck()
-}
-
-// Reports activated user count to the CWS every 24 hours
-func runCloudUserCountReportJob(s *Server) {
-	model.CreateRecurringTask("Report user count for cloud subscription", func() {
-		s.doReportUserCountForCloudSubscriptionJob()
-	}, time.Hour*24)
 }
 
 func doTokenCleanup(s *Server) {
@@ -1319,101 +1271,6 @@ func (s *Server) sendLicenseUpForRenewalEmail(users map[string]*model.User, lice
 
 	if err := s.Store().System().Save(&system); err != nil {
 		mlog.Debug("Failed to mark license up for renewal email sending as completed.", mlog.Err(err))
-	}
-
-	return nil
-}
-
-func (s *Server) doReportUserCountForCloudSubscriptionJob() {
-	s.LoadLicense()
-
-	if !s.License().IsCloud() {
-		return
-	}
-
-	mlog.Debug("Reporting daily user count for cloud subscription.")
-
-	appInstance := New(ServerConnector(s.Channels()))
-
-	_, err := appInstance.SendSubscriptionHistoryEvent("")
-	if err != nil {
-		mlog.Error("an error occurred during daily user count reporting", mlog.Err(err))
-	}
-
-	mlog.Debug("Daily user count reported for cloud subscription.")
-}
-
-func (s *Server) doLicenseExpirationCheck() {
-	s.LoadLicense()
-
-	// This takes care of a rare edge case reported here https://mattermost.atlassian.net/browse/MM-40962
-	// To reproduce that case locally, attach a license to a server that was started with enterprise enabled
-	// Then restart using BUILD_ENTERPRISE=false make restart-server to enter Team Edition
-	if model.BuildEnterpriseReady != "true" {
-		mlog.Debug("Skipping license expiration check because no license is expected on Team Edition")
-		return
-	}
-
-	license := s.License()
-
-	if license == nil {
-		mlog.Debug("License cannot be found.")
-		return
-	}
-
-	if license.IsCloud() {
-		return
-	}
-
-	users, err := s.Store().User().GetSystemAdminProfiles()
-	if err != nil {
-		mlog.Error("Failed to get system admins for license expired message from Mattermost.")
-		return
-	}
-
-	if license.IsWithinExpirationPeriod() {
-		appErr := s.sendLicenseUpForRenewalEmail(users, license)
-		if appErr != nil {
-			mlog.Debug(appErr.Error())
-		}
-		return
-	}
-
-	if !license.IsPastGracePeriod() {
-		mlog.Debug("License is not past the grace period.")
-		return
-	}
-
-	// send email to admin(s)
-	for _, user := range users {
-		if user.Email == "" {
-			mlog.Error("Invalid system admin email.", mlog.String("user_email", user.Email))
-			continue
-		}
-
-		T := i18n.GetUserTranslations(user.Locale)
-		ctaText := T("api.templates.license_up_for_renewal_contact_sales")
-		ctaLink := "https://mattermost.com/contact-sales/"
-
-		mlog.Debug("Sending license expired email.", mlog.String("user_email", user.Email))
-		s.Go(func() {
-			if err := s.SendRemoveExpiredLicenseEmail(user.Email, ctaText, ctaLink, user.Locale, *s.platform.Config().ServiceSettings.SiteURL); err != nil {
-				mlog.Error("Error while sending the license expired email.", mlog.String("user_email", user.Email), mlog.Err(err))
-			}
-		})
-	}
-
-	// remove the license
-	if appErr := s.RemoveLicense(); appErr != nil {
-		mlog.Error("Error while removing the license.", mlog.Err(appErr))
-	}
-}
-
-// SendRemoveExpiredLicenseEmail formats an email and uses the email service to send the email to user with link pointing to CWS
-// to renew the user license
-func (s *Server) SendRemoveExpiredLicenseEmail(email, ctaText, ctaLink, locale, siteURL string) *model.AppError {
-	if err := s.EmailService.SendRemoveExpiredLicenseEmail(ctaText, ctaLink, email, locale, siteURL); err != nil {
-		return model.NewAppError("SendRemoveExpiredLicenseEmail", "api.license.remove_expired_license.failed.error", nil, "", http.StatusInternalServerError).Wrap(err)
 	}
 
 	return nil
