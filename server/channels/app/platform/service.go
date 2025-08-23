@@ -71,14 +71,9 @@ type PlatformService struct {
 	metrics *platformMetrics
 	metricsIFace einterfaces.MetricsInterface
 
-	featureFlagSynchronizerMutex sync.Mutex	featureFlagSynchronizer *featureflag.Synchronizer	featureFlagStop chan struct{}
+	featureFlagSynchronizerMutex sync.Mutex
+	featureFlagSynchronizer *featureflag.Synchronizer
 	featureFlagStopped chan struct{}
-
-	licenseValue atomic.Pointer[model.License]
-	clientLicenseValue atomic.Value
-	licenseListeners map[string]func(*model.License, *model.License)
-	licenseManager     interface{}
-
 	telemetryId string
 	configListenerId string
 	licenseListenerId string
