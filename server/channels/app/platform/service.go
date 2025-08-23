@@ -26,7 +26,6 @@ import (
 	"github.com/mattermost/mattermost/server/v8/channels/store/searchlayer"
 	"github.com/mattermost/mattermost/server/v8/channels/store/sqlstore"
 	"github.com/mattermost/mattermost/server/v8/channels/store/timerlayer"
-	"github.com/mattermost/mattermost/server/v8/config"
 	"github.com/mattermost/mattermost/server/v8/einterfaces"
 	"github.com/mattermost/mattermost/server/v8/platform/services/cache"
 	"github.com/mattermost/mattermost/server/v8/platform/services/searchengine"
@@ -45,70 +44,68 @@ type PlatformService struct {
 	WebSocketRouter *WebSocketRouter
 
 	configStore *config.Store
-
+	
 	filestore       filestore.FileBackend
 	exportFilestore filestore.FileBackend
 
 	// Channel for batching status updates
-	statusUpdateChan       chan *model.Status
+	statusUpdateChan chan *model.Status
 	statusUpdateExitSignal chan struct{}
 	statusUpdateDoneSignal chan struct{}
 
 	cacheProvider cache.Provider
-	statusCache   cache.Cache
-	sessionCache  cache.Cache
+	statusCache cache.Cache
+	sessionCache cache.Cache
 
 	asymmetricSigningKey atomic.Pointer[ecdsa.PrivateKey]
-	clientConfig         atomic.Value
-	clientConfigHash     atomic.Value
-	limitedClientConfig  atomic.Value
+	clientConfig atomic.Value
+	clientConfigHash atomic.Value
+	limitedClientConfig atomic.Value
 
 	isFirstUserAccountLock sync.Mutex
-	isFirstUserAccount     atomic.Bool
+	isFirstUserAccount atomic.Bool
 
 	logger *mlog.Logger
 
 	startMetrics bool
-	metrics      *platformMetrics
+	metrics *platformMetrics
 	metricsIFace einterfaces.MetricsInterface
 
-	featureFlagSynchronizerMutex sync.Mutex
-	featureFlagSynchronizer      *featureflag.Synchronizer
-	featureFlagStop              chan struct{}
-	featureFlagStopped           chan struct{}
+	featureFlagSynchronizerMutex sync.Mutex	featureFlagSynchronizer *featureflag.Synchronizer	featureFlagStop chan struct{}
+	featureFlagStopped chan struct{}
 
-	licenseValue       atomic.Pointer[model.License]
+	licenseValue atomic.Pointer[model.License]
 	clientLicenseValue atomic.Value
-	licenseListeners   map[string]func(*model.License, *model.License)
-	licenseManager     einterfaces.LicenseInterface
+	licenseListeners map[string]func(*model.License, *model.License)
+	licenseManager     interface{}
 
-	telemetryId       string
-	configListenerId  string
+	telemetryId string
+	configListenerId string
 	licenseListenerId string
 
 	clusterLeaderListeners sync.Map
-	clusterIFace           einterfaces.ClusterInterface
-	Busy                   *Busy
+	clusterIFace einterfaces.ClusterInterface
+	Busy *Busy
 
-	SearchEngine            *searchengine.Broker
-	searchConfigListenerId  string
+	SearchEngine *searchengine.Broker
+	searchConfigListenerId string
 	searchLicenseListenerId string
 
 	ldapDiagnostic einterfaces.LdapDiagnosticInterface
 
 	Jobs *jobs.JobServer
 
-	hubs     []*Hub
+	hubs []*Hub
 	hashSeed maphash.Seed
 
-	goroutineCount      int32
+	goroutineCount int32
 	goroutineExitSignal chan struct{}
-	goroutineBuffered   chan struct{}
+	goroutineBuffered chan struct{}
 
 	additionalClusterHandlers map[model.ClusterEvent]einterfaces.ClusterMessageHandler
 
 	shareChannelServiceMux sync.RWMutex
-	sharedChannelService   SharedChannelServiceIFace
+	sharedChannelService SharedChannelServiceIFace
 
 	pluginEnv HookRunner
 
@@ -209,11 +206,11 @@ func New(sc ServiceConfig, options ...Option) (*PlatformService, error) {
 	} else if *cacheConfig.CacheType == model.CacheTypeRedis {
 		ps.cacheProvider, err = cache.NewRedisProvider(
 			&cache.RedisOptions{
-				RedisAddr:        *cacheConfig.RedisAddress,
-				RedisPassword:    *cacheConfig.RedisPassword,
-				RedisDB:          *cacheConfig.RedisDB,
+				RedisAddr: *cacheConfig.RedisAddress,
+				RedisPassword: *cacheConfig.RedisPassword,
+				RedisDB: *cacheConfig.RedisDB,
 				RedisCachePrefix: *cacheConfig.RedisCachePrefix,
-				DisableCache:     *cacheConfig.DisableClientCache,
+				DisableCache: *cacheConfig.DisableClientCache,
 			},
 		)
 	}
@@ -283,8 +280,7 @@ func New(sc ServiceConfig, options ...Option) (*PlatformService, error) {
 				return nil, fmt.Errorf("cannot create local cache layer: %w", err2)
 			}
 
-			license := ps.License()
-			ps.sqlStore.UpdateLicense(license)
+			
 			ps.AddLicenseListener(func(oldLicense, newLicense *model.License) {
 				ps.sqlStore.UpdateLicense(newLicense)
 			})
@@ -308,20 +304,20 @@ func New(sc ServiceConfig, options ...Option) (*PlatformService, error) {
 	// reverse mapping to avoid the scan, but this needs more complicated code.
 	// Leaving this for now.
 	ps.statusCache, err = cache.NewProvider().NewCache(&cache.CacheOptions{
-		Name:           "Status",
-		Size:           model.StatusCacheSize,
-		Striped:        true,
+		Name: "Status",
+		Size: model.StatusCacheSize,
+		Striped: true,
 		StripedBuckets: max(runtime.NumCPU()-1, 1),
-		DefaultExpiry:  30 * time.Minute,
+		DefaultExpiry: 30 * time.Minute,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("unable to create status cache: %w", err)
 	}
 
 	ps.sessionCache, err = cache.NewProvider().NewCache(&cache.CacheOptions{
-		Name:           "Session",
-		Size:           model.SessionCacheSize,
-		Striped:        true,
+		Name: "Session",
+		Size: model.SessionCacheSize,
+		Striped: true,
 		StripedBuckets: max(runtime.NumCPU()-1, 1),
 	})
 	if err != nil {
@@ -374,7 +370,7 @@ func New(sc ServiceConfig, options ...Option) (*PlatformService, error) {
 
 		ps.configStore.AddListener(func(oldCfg, newCfg *model.Config) {
 			if *oldCfg.MetricsSettings.Enable != *newCfg.MetricsSettings.Enable || *oldCfg.MetricsSettings.ListenAddress != *newCfg.MetricsSettings.ListenAddress {
-				if mErr := ps.resetMetrics(); mErr != nil {
+				if mErr := ps.RestartMetrics(); mErr != nil {
 					mlog.Warn("Failed to reset metrics", mlog.Err(mErr))
 				}
 			}
@@ -502,9 +498,6 @@ func (ps *PlatformService) initEnterprise() {
 		ps.ldapDiagnostic = ldapDiagnosticInterface(ps)
 	}
 
-	if licenseInterface != nil {
-		ps.licenseManager = licenseInterface(ps)
-	}
 
 	if accessControlServiceInterface != nil {
 		ps.pdpService = accessControlServiceInterface(ps)
