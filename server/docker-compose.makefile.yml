@@ -3,7 +3,7 @@ services:
     restart: 'no'
     container_name: mattermost-postgres
     ports:
-      - "5432:5432"
+      - "5435:5432"
     extends:
         file: build/docker-compose.common.yml
         service: postgres
@@ -54,7 +54,7 @@ services:
   redis:
     container_name: mattermost-redis
     ports:
-      - "6379:6379"
+      - "6380:6379"
     extends:
         file: build/docker-compose.common.yml
         service: redis
