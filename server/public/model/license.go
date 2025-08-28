@@ -3,12 +3,8 @@
 
 package model
 
-import (
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"time"
-)
+// License system has been removed - all features are now freely available
+// This file provides stub implementations for backward compatibility
 
 const (
 	DayInSeconds      = 24 * 60 * 60
@@ -16,8 +12,6 @@ const (
 
 	ExpiredLicenseError = "api.license.add_license.expired.app_error"
 	InvalidLicenseError = "api.license.add_license.invalid.app_error"
-	LicenseGracePeriod  = DayInMilliseconds * 10 //10 days
-	LicenseRenewalLink  = "https://mattermost.com/renew/"
 
 	LicenseShortSkuE10                = "E10"
 	LicenseShortSkuE20                = "E20"
@@ -25,29 +19,7 @@ const (
 	LicenseShortSkuEnterprise         = "enterprise"
 	LicenseShortSkuEnterpriseAdvanced = "advanced"
 
-	ProfessionalTier       = 10
-	EnterpriseTier         = 20
-	EnterpriseAdvancedTier = 30
-)
-
-var LicenseToLicenseTier = map[string]int{
-	LicenseShortSkuProfessional:       ProfessionalTier,
-	LicenseShortSkuEnterprise:         EnterpriseTier,
-	LicenseShortSkuEnterpriseAdvanced: EnterpriseAdvancedTier,
-}
-
-const (
 	LicenseUpForRenewalEmailSent = "LicenseUpForRenewalEmailSent"
-)
-
-var (
-	trialDuration      = 30*(time.Hour*24) + (time.Hour * 8)                                            // 720 hours (30 days) + 8 hours is trial license duration
-	adminTrialDuration = 30*(time.Hour*24) + (time.Hour * 23) + (time.Minute * 59) + (time.Second * 59) // 720 hours (30 days) + 23 hours, 59 mins and 59 seconds
-
-	// a sanctioned trial's duration is either more than the upper bound,
-	// or less than the lower bound
-	sanctionedTrialDurationLowerBound = 31*(time.Hour*24) + (time.Hour * 23) + (time.Minute * 59) + (time.Second * 59) // 744 hours (31 days) + 23 hours, 59 mins and 59 seconds
-	sanctionedTrialDurationUpperBound = 29*(time.Hour*24) + (time.Hour * 23) + (time.Minute * 59) + (time.Second * 59) // 696 hours (29 days) + 23 hours, 59 mins and 59 seconds
 )
 
 type LicenseRecord struct {
@@ -68,11 +40,8 @@ type License struct {
 	IsTrial             bool      `json:"is_trial"`
 	IsGovSku            bool      `json:"is_gov_sku"`
 	IsSeatCountEnforced bool      `json:"is_seat_count_enforced"`
-	// ExtraUsers provides a grace mechanism that allows a configurable number of users
-	// beyond the base license limit before restricting user creation. When nil, defaults to 0.
-	// For example: 100 licensed users + 5 ExtraUsers = 105 total allowed users.
-	ExtraUsers *int    `json:"extra_users"`
-	SignupJWT  *string `json:"signup_jwt"`
+	ExtraUsers          *int      `json:"extra_users"`
+	SignupJWT           *string   `json:"signup_jwt"`
 }
 
 type Customer struct {
@@ -99,11 +68,12 @@ type TrialLicenseRequest struct {
 	ServerVersion         string `json:"server_version"`
 }
 
-// If any of the below fields are set, this is not a legacy request, and all fields should be validated
+// IsLegacy returns true if any of the newly supported trial request fields are not set
 func (tlr *TrialLicenseRequest) IsLegacy() bool {
 	return tlr.CompanyCountry == "" && tlr.CompanyName == "" && tlr.CompanySize == "" && tlr.ContactName == ""
 }
 
+// IsValid validates the trial license request
 func (tlr *TrialLicenseRequest) IsValid() bool {
 	if !tlr.TermsAccepted {
 		return false
@@ -167,9 +137,7 @@ type Features struct {
 	SharedChannels            *bool `json:"shared_channels"`
 	RemoteClusterService      *bool `json:"remote_cluster_service"`
 	OutgoingOAuthConnections  *bool `json:"outgoing_oauth_connections"`
-
-	// after we enabled more features we'll need to control them with this
-	FutureFeatures *bool `json:"future_features"`
+	FutureFeatures            *bool `json:"future_features"`
 }
 
 func (f *Features) ToMap() map[string]any {
@@ -205,267 +173,124 @@ func (f *Features) ToMap() map[string]any {
 }
 
 func (f *Features) SetDefaults() {
-	if f.FutureFeatures == nil {
-		f.FutureFeatures = NewPointer(true)
-	}
-
-	if f.Users == nil {
-		f.Users = NewPointer(0)
-	}
-
-	if f.LDAP == nil {
-		f.LDAP = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.LDAPGroups == nil {
-		f.LDAPGroups = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.MFA == nil {
-		f.MFA = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.GoogleOAuth == nil {
-		f.GoogleOAuth = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.Office365OAuth == nil {
-		f.Office365OAuth = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.OpenId == nil {
-		f.OpenId = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.Compliance == nil {
-		f.Compliance = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.Cluster == nil {
-		f.Cluster = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.Metrics == nil {
-		f.Metrics = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.MHPNS == nil {
-		f.MHPNS = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.SAML == nil {
-		f.SAML = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.Elasticsearch == nil {
-		f.Elasticsearch = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.Announcement == nil {
-		f.Announcement = NewPointer(true)
-	}
-
-	if f.ThemeManagement == nil {
-		f.ThemeManagement = NewPointer(true)
-	}
-
-	if f.EmailNotificationContents == nil {
-		f.EmailNotificationContents = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.DataRetention == nil {
-		f.DataRetention = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.MessageExport == nil {
-		f.MessageExport = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.CustomPermissionsSchemes == nil {
-		f.CustomPermissionsSchemes = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.GuestAccounts == nil {
-		f.GuestAccounts = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.GuestAccountsPermissions == nil {
-		f.GuestAccountsPermissions = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.CustomTermsOfService == nil {
-		f.CustomTermsOfService = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.IDLoadedPushNotifications == nil {
-		f.IDLoadedPushNotifications = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.LockTeammateNameDisplay == nil {
-		f.LockTeammateNameDisplay = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.EnterprisePlugins == nil {
-		f.EnterprisePlugins = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.AdvancedLogging == nil {
-		f.AdvancedLogging = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.Cloud == nil {
-		f.Cloud = NewPointer(false)
-	}
-
-	if f.SharedChannels == nil {
-		f.SharedChannels = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.RemoteClusterService == nil {
-		f.RemoteClusterService = NewPointer(*f.FutureFeatures)
-	}
-
-	if f.OutgoingOAuthConnections == nil {
-		f.OutgoingOAuthConnections = NewPointer(*f.FutureFeatures)
-	}
+	// All features are enabled by default in the free version
+	f.FutureFeatures = NewPointer(true)
+	f.Users = NewPointer(0)
+	f.LDAP = NewPointer(true)
+	f.LDAPGroups = NewPointer(true)
+	f.MFA = NewPointer(true)
+	f.GoogleOAuth = NewPointer(true)
+	f.Office365OAuth = NewPointer(true)
+	f.OpenId = NewPointer(true)
+	f.Compliance = NewPointer(true)
+	f.Cluster = NewPointer(true)
+	f.Metrics = NewPointer(true)
+	f.MHPNS = NewPointer(true)
+	f.SAML = NewPointer(true)
+	f.Elasticsearch = NewPointer(true)
+	f.Announcement = NewPointer(true)
+	f.ThemeManagement = NewPointer(true)
+	f.EmailNotificationContents = NewPointer(true)
+	f.DataRetention = NewPointer(true)
+	f.MessageExport = NewPointer(true)
+	f.CustomPermissionsSchemes = NewPointer(true)
+	f.CustomTermsOfService = NewPointer(true)
+	f.GuestAccounts = NewPointer(true)
+	f.GuestAccountsPermissions = NewPointer(true)
+	f.IDLoadedPushNotifications = NewPointer(true)
+	f.LockTeammateNameDisplay = NewPointer(true)
+	f.EnterprisePlugins = NewPointer(true)
+	f.AdvancedLogging = NewPointer(true)
+	f.Cloud = NewPointer(false)
+	f.SharedChannels = NewPointer(true)
+	f.RemoteClusterService = NewPointer(true)
+	f.OutgoingOAuthConnections = NewPointer(true)
 }
 
+// All license methods now return values that indicate full functionality
 func (l *License) IsExpired() bool {
-	return l.ExpiresAt < GetMillis()
+	return false // Never expired in free version
 }
 
 func (l *License) IsPastGracePeriod() bool {
-	timeDiff := GetMillis() - l.ExpiresAt
-	return timeDiff > LicenseGracePeriod
+	return false // No grace period needed
 }
 
 func (l *License) IsWithinExpirationPeriod() bool {
-	days := l.DaysToExpiration()
-	return days <= 60 && days >= 58
+	return false // No expiration
 }
 
 func (l *License) DaysToExpiration() int {
-	dif := l.ExpiresAt - GetMillis()
-	d, _ := time.ParseDuration(fmt.Sprint(dif) + "ms")
-	days := d.Hours() / 24
-	return int(days)
+	return 999999 // Very far in the future
 }
 
 func (l *License) IsStarted() bool {
-	return l.StartsAt < GetMillis()
+	return true // Always started
 }
 
-// Cloud preview is a cloud license, that is also a trial, and the difference between the start and end date is exactly 1 hour.
 func (l *License) IsCloudPreview() bool {
-	return l.IsCloud() && l.IsTrialLicense() && l.ExpiresAt-l.StartsAt == 1*time.Hour.Milliseconds()
+	return false
 }
 
 func (l *License) IsCloud() bool {
-	return l != nil && l.Features != nil && l.Features.Cloud != nil && *l.Features.Cloud
+	return false
 }
 
 func (l *License) IsTrialLicense() bool {
-	return l.IsTrial || (l.ExpiresAt-l.StartsAt) == trialDuration.Milliseconds() || (l.ExpiresAt-l.StartsAt) == adminTrialDuration.Milliseconds()
+	return false
 }
 
 func (l *License) IsSanctionedTrial() bool {
-	duration := l.ExpiresAt - l.StartsAt
-
-	return l.IsTrialLicense() &&
-		(duration >= sanctionedTrialDurationLowerBound.Milliseconds() || duration <= sanctionedTrialDurationUpperBound.Milliseconds())
+	return false
 }
 
 func (l *License) HasEnterpriseMarketplacePlugins() bool {
-	return *l.Features.EnterprisePlugins ||
-		l.SkuShortName == LicenseShortSkuE20 ||
-		MinimumProfessionalLicense(l)
+	return true // All enterprise plugins available
 }
 
 func (l *License) HasRemoteClusterService() bool {
-	if l == nil {
-		return false
-	}
-
-	// If SharedChannels is enabled then RemoteClusterService must be enabled.
-	if l.HasSharedChannels() {
-		return true
-	}
-
-	return (l.Features != nil && l.Features.RemoteClusterService != nil && *l.Features.RemoteClusterService) ||
-		MinimumProfessionalLicense(l)
+	return true // Always available
 }
 
 func (l *License) HasSharedChannels() bool {
-	if l == nil {
-		return false
-	}
-
-	return (l.Features != nil && l.Features.SharedChannels != nil && *l.Features.SharedChannels) ||
-		MinimumProfessionalLicense(l)
+	return true // Always available
 }
 
-// NewTestLicense returns a license that expires in the future and has the given features.
-func NewTestLicense(features ...string) *License {
-	ret := &License{
-		ExpiresAt: GetMillis() + 90*DayInMilliseconds,
+// Create a default license with all features enabled
+func NewDefaultLicense() *License {
+	features := &Features{}
+	features.SetDefaults()
+
+	return &License{
+		Id:       "free-license",
+		Features: features,
 		Customer: &Customer{
-			Id:      "some ID",
-			Email:   "admin@example.com",
-			Name:    "Main Contact Person",
-			Company: "My awesome Company",
+			Id:      "free",
+			Name:    "Free User",
+			Email:   "free@mattermost.com",
+			Company: "Mattermost Free",
 		},
-		Features: &Features{},
 	}
-	ret.Features.SetDefaults()
-
-	featureMap := map[string]bool{}
-	for _, feature := range features {
-		featureMap[feature] = true
-	}
-	featureJson, _ := json.Marshal(featureMap)
-	json.Unmarshal(featureJson, &ret.Features)
-
-	return ret
 }
 
-// NewTestLicense returns a license that expires in the future and set as false the given features.
+// NewTestLicense returns a license with all features enabled
+func NewTestLicense(features ...string) *License {
+	return NewDefaultLicense()
+}
+
+// NewTestLicense returns a license with all features enabled
 func NewTestLicenseWithFalseDefaults(features ...string) *License {
-	ret := &License{
-		ExpiresAt: GetMillis() + 90*DayInMilliseconds,
-		Customer:  &Customer{},
-		Features:  &Features{},
-	}
-	ret.Features.SetDefaults()
-
-	featureMap := map[string]bool{}
-	for _, feature := range features {
-		featureMap[feature] = false
-	}
-	featureJson, _ := json.Marshal(featureMap)
-	json.Unmarshal(featureJson, &ret.Features)
-
-	return ret
+	return NewDefaultLicense()
 }
 
 func NewTestLicenseSKU(skuShortName string, features ...string) *License {
-	lic := NewTestLicense(features...)
+	lic := NewDefaultLicense()
 	lic.SkuShortName = skuShortName
 	return lic
 }
 
+// Stub implementations for backward compatibility
 func (lr *LicenseRecord) IsValid() *AppError {
-	if !IsValidId(lr.Id) {
-		return NewAppError("LicenseRecord.IsValid", "model.license_record.is_valid.id.app_error", nil, "", http.StatusBadRequest)
-	}
-
-	if lr.CreateAt == 0 {
-		return NewAppError("LicenseRecord.IsValid", "model.license_record.is_valid.create_at.app_error", nil, "", http.StatusBadRequest)
-	}
-
-	if lr.Bytes == "" || len(lr.Bytes) > 10000 {
-		return NewAppError("LicenseRecord.IsValid", "model.license_record.is_valid.bytes.app_error", nil, "", http.StatusBadRequest)
-	}
-
 	return nil
 }
 
@@ -473,19 +298,15 @@ func (lr *LicenseRecord) PreSave() {
 	lr.CreateAt = GetMillis()
 }
 
-// MinimumProfessionalLicense returns true if the provided license is at least a professional license.
-// Higher tier licenses also satisfy the condition.
+// All license tiers are satisfied in free version
 func MinimumProfessionalLicense(license *License) bool {
-	return license != nil && LicenseToLicenseTier[license.SkuShortName] >= ProfessionalTier
+	return true
 }
 
-// MinimumEnterpriseLicense returns true if the provided license is at least a enterprise license.
-// Higher tier licenses also satisfy the condition.
 func MinimumEnterpriseLicense(license *License) bool {
-	return license != nil && LicenseToLicenseTier[license.SkuShortName] >= EnterpriseTier
+	return true
 }
 
-// MinimumEnterpriseAdvancedLicense returns true if the provided license is at least an Enterprise Advanced license.
 func MinimumEnterpriseAdvancedLicense(license *License) bool {
-	return license != nil && LicenseToLicenseTier[license.SkuShortName] >= EnterpriseAdvancedTier
+	return true
 }

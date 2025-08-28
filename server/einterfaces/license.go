@@ -5,6 +5,8 @@ package einterfaces
 
 import "github.com/mattermost/mattermost/server/public/model"
 
+// License system removed - all features are freely available
+// This interface is kept for backward compatibility
 type LicenseInterface interface {
 	CanStartTrial() (bool, error)
 	GetPrevTrial() (*model.License, error)

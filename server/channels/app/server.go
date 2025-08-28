@@ -398,8 +398,8 @@ func NewServer(options ...Option) (*Server, error) {
 	mlog.Info("Printing current working", mlog.String("directory", pwd))
 	mlog.Info("Loaded config", mlog.String("source", s.platform.DescribeConfig()))
 
-	license := s.License()
-	allowAdvancedLogging := license != nil && *license.Features.AdvancedLogging
+	// License system removed - all features are freely available
+	allowAdvancedLogging := true
 
 	if s.Audit == nil {
 		s.Audit = &audit.Audit{}
@@ -409,7 +409,8 @@ func NewServer(options ...Option) (*Server, error) {
 		}
 	}
 
-	s.platform.RemoveUnlicensedLogTargets(license)
+	// License system removed - all log targets are now available
+	s.platform.RemoveUnlicensedLogTargets(model.NewDefaultLicense())
 	s.platform.EnableLoggingMetrics()
 
 	s.loggerLicenseListenerId = s.AddLicenseListener(func(oldLicense, newLicense *model.License) {
@@ -1058,7 +1059,7 @@ func (s *Server) Start() error {
 		}
 	}
 
-	if err := s.startInterClusterServices(s.License()); err != nil {
+	if err := s.startInterClusterServices(model.NewDefaultLicense()); err != nil {
 		mlog.Error("Error starting inter-cluster services", mlog.Err(err))
 	}
 
@@ -1325,88 +1326,15 @@ func (s *Server) sendLicenseUpForRenewalEmail(users map[string]*model.User, lice
 }
 
 func (s *Server) doReportUserCountForCloudSubscriptionJob() {
-	s.LoadLicense()
-
-	if !s.License().IsCloud() {
-		return
-	}
-
-	mlog.Debug("Reporting daily user count for cloud subscription.")
-
-	appInstance := New(ServerConnector(s.Channels()))
-
-	_, err := appInstance.SendSubscriptionHistoryEvent("")
-	if err != nil {
-		mlog.Error("an error occurred during daily user count reporting", mlog.Err(err))
-	}
-
-	mlog.Debug("Daily user count reported for cloud subscription.")
+	// License system removed - no cloud subscription reporting needed
+	// This function is kept for backward compatibility but does nothing
+	return
 }
 
 func (s *Server) doLicenseExpirationCheck() {
-	s.LoadLicense()
-
-	// This takes care of a rare edge case reported here https://mattermost.atlassian.net/browse/MM-40962
-	// To reproduce that case locally, attach a license to a server that was started with enterprise enabled
-	// Then restart using BUILD_ENTERPRISE=false make restart-server to enter Team Edition
-	if model.BuildEnterpriseReady != "true" {
-		mlog.Debug("Skipping license expiration check because no license is expected on Team Edition")
-		return
-	}
-
-	license := s.License()
-
-	if license == nil {
-		mlog.Debug("License cannot be found.")
-		return
-	}
-
-	if license.IsCloud() {
-		return
-	}
-
-	users, err := s.Store().User().GetSystemAdminProfiles()
-	if err != nil {
-		mlog.Error("Failed to get system admins for license expired message from Mattermost.")
-		return
-	}
-
-	if license.IsWithinExpirationPeriod() {
-		appErr := s.sendLicenseUpForRenewalEmail(users, license)
-		if appErr != nil {
-			mlog.Debug(appErr.Error())
-		}
-		return
-	}
-
-	if !license.IsPastGracePeriod() {
-		mlog.Debug("License is not past the grace period.")
-		return
-	}
-
-	// send email to admin(s)
-	for _, user := range users {
-		if user.Email == "" {
-			mlog.Error("Invalid system admin email.", mlog.String("user_email", user.Email))
-			continue
-		}
-
-		T := i18n.GetUserTranslations(user.Locale)
-		ctaText := T("api.templates.license_up_for_renewal_contact_sales")
-		ctaLink := "https://mattermost.com/contact-sales/"
-
-		mlog.Debug("Sending license expired email.", mlog.String("user_email", user.Email))
-		s.Go(func() {
-			if err := s.SendRemoveExpiredLicenseEmail(user.Email, ctaText, ctaLink, user.Locale, *s.platform.Config().ServiceSettings.SiteURL); err != nil {
-				mlog.Error("Error while sending the license expired email.", mlog.String("user_email", user.Email), mlog.Err(err))
-			}
-		})
-	}
-
-	// remove the license
-	if appErr := s.RemoveLicense(); appErr != nil {
-		mlog.Error("Error while removing the license.", mlog.Err(appErr))
-	}
+	// License system removed - no license expiration checks needed
+	// This function is kept for backward compatibility but does nothing
+	return
 }
 
 // SendRemoveExpiredLicenseEmail formats an email and uses the email service to send the email to user with link pointing to CWS
@@ -1555,46 +1483,48 @@ func (s *Server) initJobs() {
 		nil,
 	)
 
+	defaultLicense := model.NewDefaultLicense()
+
 	s.Jobs.RegisterJobType(
 		model.JobTypeLastAccessiblePost,
-		last_accessible_post.MakeWorker(s.Jobs, s.License(), New(ServerConnector(s.Channels()))),
-		last_accessible_post.MakeScheduler(s.Jobs, s.License()),
+		last_accessible_post.MakeWorker(s.Jobs, defaultLicense, New(ServerConnector(s.Channels()))),
+		last_accessible_post.MakeScheduler(s.Jobs, defaultLicense),
 	)
 
 	s.Jobs.RegisterJobType(
 		model.JobTypeLastAccessibleFile,
-		last_accessible_file.MakeWorker(s.Jobs, s.License(), New(ServerConnector(s.Channels()))),
-		last_accessible_file.MakeScheduler(s.Jobs, s.License()),
+		last_accessible_file.MakeWorker(s.Jobs, defaultLicense, New(ServerConnector(s.Channels()))),
+		last_accessible_file.MakeScheduler(s.Jobs, defaultLicense),
 	)
 
 	s.Jobs.RegisterJobType(
 		model.JobTypeUpgradeNotifyAdmin,
-		notify_admin.MakeUpgradeNotifyWorker(s.Jobs, s.License(), New(ServerConnector(s.Channels()))),
-		notify_admin.MakeScheduler(s.Jobs, s.License(), model.JobTypeUpgradeNotifyAdmin),
+		notify_admin.MakeUpgradeNotifyWorker(s.Jobs, defaultLicense, New(ServerConnector(s.Channels()))),
+		notify_admin.MakeScheduler(s.Jobs, defaultLicense, model.JobTypeUpgradeNotifyAdmin),
 	)
 
 	s.Jobs.RegisterJobType(
 		model.JobTypeTrialNotifyAdmin,
-		notify_admin.MakeTrialNotifyWorker(s.Jobs, s.License(), New(ServerConnector(s.Channels()))),
-		notify_admin.MakeScheduler(s.Jobs, s.License(), model.JobTypeTrialNotifyAdmin),
+		notify_admin.MakeTrialNotifyWorker(s.Jobs, defaultLicense, New(ServerConnector(s.Channels()))),
+		notify_admin.MakeScheduler(s.Jobs, defaultLicense, model.JobTypeTrialNotifyAdmin),
 	)
 
 	s.Jobs.RegisterJobType(
 		model.JobTypePostPersistentNotifications,
 		post_persistent_notifications.MakeWorker(s.Jobs, New(ServerConnector(s.Channels()))),
-		post_persistent_notifications.MakeScheduler(s.Jobs, func() *model.License { return s.License() }),
+		post_persistent_notifications.MakeScheduler(s.Jobs, func() *model.License { return defaultLicense }),
 	)
 
 	s.Jobs.RegisterJobType(
 		model.JobTypeInstallPluginNotifyAdmin,
 		notify_admin.MakeInstallPluginNotifyWorker(s.Jobs, New(ServerConnector(s.Channels()))),
-		notify_admin.MakeInstallPluginScheduler(s.Jobs, s.License(), model.JobTypeInstallPluginNotifyAdmin),
+		notify_admin.MakeInstallPluginScheduler(s.Jobs, defaultLicense, model.JobTypeInstallPluginNotifyAdmin),
 	)
 
 	s.Jobs.RegisterJobType(
 		model.JobTypeHostedPurchaseScreening,
-		hosted_purchase_screening.MakeWorker(s.Jobs, s.License(), s.Store().System()),
-		hosted_purchase_screening.MakeScheduler(s.Jobs, s.License()),
+		hosted_purchase_screening.MakeWorker(s.Jobs, defaultLicense, s.Store().System()),
+		hosted_purchase_screening.MakeScheduler(s.Jobs, defaultLicense),
 	)
 
 	s.Jobs.RegisterJobType(

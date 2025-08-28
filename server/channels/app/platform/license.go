@@ -86,19 +86,8 @@ func (ps *PlatformService) LoadLicense() {
 		licenseId = props[model.SystemActiveLicenseId]
 	}
 
-	if !model.IsValidId(licenseId) {
-		// Lets attempt to load the file from disk since it was missing from the DB
-		license, licenseBytes, err := utils.GetAndValidateLicenseFileFromDisk(*ps.Config().ServiceSettings.LicenseFileLocation)
-		if err != nil {
-			ps.logger.Warn("Failed to get license from disk", mlog.Err(err))
-		} else {
-			if _, err := ps.SaveLicense(licenseBytes); err != nil {
-				ps.logger.Error("Failed to save license key loaded from disk.", mlog.Err(err))
-			} else {
-				licenseId = license.Id
-			}
-		}
-	}
+	// License system removed - no longer attempt to load license from disk
+	// All features are now freely available without license requirement
 
 	record, nErr := ps.Store.License().Get(sqlstore.RequestContextWithMaster(c), licenseId)
 	if nErr != nil {

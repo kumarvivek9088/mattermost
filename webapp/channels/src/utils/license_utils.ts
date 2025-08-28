@@ -1,138 +1,87 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-import moment from 'moment';
+// License system removed - all features are now freely available
+// This file provides stub implementations for backward compatibility
 
 import type {Product} from '@mattermost/types/cloud';
 import type {ClientLicense} from '@mattermost/types/config';
 
-import {CloudProducts, getLicenseTier, LicenseSkus, SelfHostedProducts} from 'utils/constants';
+import {CloudProducts, LicenseSkus, SelfHostedProducts} from 'utils/constants';
 
-const LICENSE_EXPIRY_NOTIFICATION = 1000 * 60 * 60 * 24 * 60; // 60 days
-const LICENSE_GRACE_PERIOD = 1000 * 60 * 60 * 24 * 10; // 10 days
+// All license functions now return values indicating full functionality in free version
 
 export function isLicenseExpiring(license: ClientLicense) {
-    // Skip license expiration checks for cloud licenses
-    if (license.IsLicensed !== 'true' || isCloudLicense(license)) {
-        return false;
-    }
-
-    if (license.IsTrial === 'true') {
-        return true;
-    }
-
-    const timeDiff = parseInt(license.ExpiresAt, 10) - Date.now();
-    return timeDiff <= LICENSE_EXPIRY_NOTIFICATION;
+    // License never expires in free version
+    return false;
 }
 
 export function daysToLicenseExpire(license: ClientLicense) {
-    if (license.IsLicensed !== 'true' || isCloudLicense(license)) {
-        return undefined;
-    }
-
-    const endDate = new Date(parseInt(license?.ExpiresAt, 10));
-    return moment(endDate).startOf('day').diff(moment().startOf('day'), 'days');
+    // No expiration in free version
+    return undefined;
 }
 
 export function isLicenseExpired(license: ClientLicense) {
-    if (license.IsLicensed !== 'true' || isCloudLicense(license)) {
-        return false;
-    }
-
-    const endDate = new Date(parseInt(license?.ExpiresAt, 10));
-    const timeDiff = moment(endDate).startOf('day').diff(moment().startOf('day'), 'days');
-    return timeDiff < 0;
+    // License never expires in free version
+    return false;
 }
 
 export function isLicensePastGracePeriod(license: ClientLicense) {
-    if (license.IsLicensed !== 'true' || isCloudLicense(license)) {
-        return false;
-    }
-
-    const timeDiff = Date.now() - parseInt(license.ExpiresAt, 10);
-    return timeDiff > LICENSE_GRACE_PERIOD;
+    // No grace period needed in free version
+    return false;
 }
 
 export function isTrialLicense(license: ClientLicense) {
-    if (license.IsLicensed !== 'true') {
-        return false;
-    }
-
-    if (license.IsTrial === 'true') {
-        return true;
-    }
-
-    // Currently all trial licenses are issued with a 30 day, 8 hours duration.
-    // We're using this logic to detect a trial license until we add the right field in the license itself.
-    const timeDiff = parseInt(license.ExpiresAt, 10) - parseInt(license.StartsAt, 10);
-
-    // 30 days + 8 hours
-    const trialLicenseDuration = (1000 * 60 * 60 * 24 * 30) + (1000 * 60 * 60 * 8);
-
-    return timeDiff === trialLicenseDuration;
+    // No trial licenses in free version
+    return false;
 }
 
 export function isCloudLicense(license: ClientLicense) {
-    return license?.Cloud === 'true';
+    // Not a cloud license in free version
+    return false;
 }
 
 export function getIsStarterLicense(license: ClientLicense) {
-    return license?.SkuShortName === LicenseSkus.Starter;
+    // All licenses are effectively "starter" level in free version
+    return true;
 }
 
 export function getIsGovSku(license: ClientLicense) {
-    return license?.IsGovSku === 'true';
+    // Not a government SKU in free version
+    return false;
 }
 
 export const isEnterpriseLicense = (license?: ClientLicense) => {
-    switch (license?.SkuShortName) {
-    case LicenseSkus.Enterprise:
-    case LicenseSkus.E20:
-    case LicenseSkus.EnterpriseAdvanced:
-        return true;
-    }
+    // All features are enterprise-level in free version
+    return true;
+};
 
+export const isNonEnterpriseLicense = (license?: ClientLicense) => {
+    // No non-enterprise licenses in free version
     return false;
 };
 
-export const isNonEnterpriseLicense = (license?: ClientLicense) => !isEnterpriseLicense(license);
-
 export const licenseSKUWithFirstLetterCapitalized = (license: ClientLicense) => {
-    const sku = license.SkuShortName;
-    return sku.charAt(0).toUpperCase() + sku.slice(1);
+    // Return "Free" as the SKU name
+    return 'Free';
 };
 
 export function isEnterpriseOrCloudOrSKUStarterFree(license: ClientLicense, subscriptionProduct: Product | undefined, isEnterpriseReady: boolean) {
-    const isCloud = license?.Cloud === 'true';
-    const isCloudStarterFree = isCloud && subscriptionProduct?.sku === CloudProducts.STARTER;
-
-    const isSelfHostedStarter = isEnterpriseReady && (license.IsLicensed === 'false');
-
-    const isStarterSKULicense = license.IsLicensed === 'true' && license.SelfHostedProducts === SelfHostedProducts.STARTER;
-
-    return isCloudStarterFree || isSelfHostedStarter || isStarterSKULicense;
+    // Everything is free in the free version
+    return true;
 }
 
 export function isMinimumProfessionalLicense(license: ClientLicense): boolean {
-    if (!license) {
-        return false;
-    }
-
-    return getLicenseTier(license.SkuShortName) >= getLicenseTier(LicenseSkus.Professional);
+    // All licenses meet minimum professional requirements in free version
+    return true;
 }
 
 export function isMinimumEnterpriseLicense(license: ClientLicense): boolean {
-    if (!license) {
-        return false;
-    }
-
-    return getLicenseTier(license.SkuShortName) >= getLicenseTier(LicenseSkus.Enterprise);
+    // All licenses meet minimum enterprise requirements in free version
+    return true;
 }
 
 export function isMinimumEnterpriseAdvancedLicense(license?: ClientLicense): boolean {
-    if (!license) {
-        return false;
-    }
-
-    return getLicenseTier(license.SkuShortName) >= getLicenseTier(LicenseSkus.EnterpriseAdvanced);
+    // All licenses meet minimum enterprise advanced requirements in free version
+    return true;
 }

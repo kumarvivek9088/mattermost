@@ -459,13 +459,8 @@ func (ts *TelemetryService) trackActivity() {
 		"outgoing_webhooks":            outgoingWebhooksCount,
 	}
 
-	if license := ts.srv.License(); license.IsCloud() {
-		var tmpStorage int64
-		if usage, err := ts.dbStore.FileInfo().GetStorageUsage(true, false); err == nil {
-			tmpStorage = usage
-		}
-		activity["storage_bytes"] = utils.RoundOffToZeroesResolution(float64(tmpStorage), 8)
-	}
+	// License system removed - no cloud storage tracking needed
+	// This section previously tracked cloud storage usage
 
 	ts.SendTelemetry(TrackActivity, activity)
 }
@@ -967,24 +962,14 @@ func (ts *TelemetryService) trackConfig() {
 }
 
 func (ts *TelemetryService) trackLicense() {
-	if license := ts.srv.License(); license != nil {
-		data := map[string]any{
-			"customer_id": license.Customer.Id,
-			"license_id":  license.Id,
-			"issued":      license.IssuedAt,
-			"start":       license.StartsAt,
-			"expire":      license.ExpiresAt,
-			"users":       *license.Features.Users,
-			"edition":     license.SkuShortName,
-		}
-
-		features := license.Features.ToMap()
-		for featureName, featureValue := range features {
-			data["feature_"+featureName] = featureValue
-		}
-
-		ts.SendTelemetry(TrackLicense, data)
+	// License system removed - track that system is running in free mode
+	data := map[string]any{
+		"edition":              "Free",
+		"license_type":         "unlicensed",
+		"all_features_enabled": true,
 	}
+
+	ts.SendTelemetry(TrackLicense, data)
 }
 
 func (ts *TelemetryService) trackPlugins() {

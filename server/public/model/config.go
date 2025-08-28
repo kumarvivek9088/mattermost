@@ -325,15 +325,15 @@ var ServerTLSSupportedCiphers = map[string]uint16{
 }
 
 type ServiceSettings struct {
-	SiteURL             *string `access:"environment_web_server,authentication_saml,write_restrictable"`
-	WebsocketURL        *string `access:"write_restrictable,cloud_restrictable"`
-	LicenseFileLocation *string `access:"write_restrictable,cloud_restrictable"`                        // telemetry: none
-	ListenAddress       *string `access:"environment_web_server,write_restrictable,cloud_restrictable"` // telemetry: none
-	ConnectionSecurity  *string `access:"environment_web_server,write_restrictable,cloud_restrictable"`
-	TLSCertFile         *string `access:"environment_web_server,write_restrictable,cloud_restrictable"`
-	TLSKeyFile          *string `access:"environment_web_server,write_restrictable,cloud_restrictable"`
-	TLSMinVer           *string `access:"write_restrictable,cloud_restrictable"` // telemetry: none
-	TLSStrictTransport  *bool   `access:"write_restrictable,cloud_restrictable"`
+	SiteURL      *string `access:"environment_web_server,authentication_saml,write_restrictable"`
+	WebsocketURL *string `access:"write_restrictable,cloud_restrictable"`
+	// LicenseFileLocation removed - license system no longer exists
+	ListenAddress      *string `access:"environment_web_server,write_restrictable,cloud_restrictable"` // telemetry: none
+	ConnectionSecurity *string `access:"environment_web_server,write_restrictable,cloud_restrictable"`
+	TLSCertFile        *string `access:"environment_web_server,write_restrictable,cloud_restrictable"`
+	TLSKeyFile         *string `access:"environment_web_server,write_restrictable,cloud_restrictable"`
+	TLSMinVer          *string `access:"write_restrictable,cloud_restrictable"` // telemetry: none
+	TLSStrictTransport *bool   `access:"write_restrictable,cloud_restrictable"`
 	// In seconds.
 	TLSStrictTransportMaxAge            *int64   `access:"write_restrictable,cloud_restrictable"` // telemetry: none
 	TLSOverwriteCiphers                 []string `access:"write_restrictable,cloud_restrictable"` // telemetry: none
@@ -475,9 +475,7 @@ func (s *ServiceSettings) SetDefaults(isUpdate bool) {
 		s.WebsocketURL = NewPointer("")
 	}
 
-	if s.LicenseFileLocation == nil {
-		s.LicenseFileLocation = NewPointer("")
-	}
+	// LicenseFileLocation initialization removed - license system no longer exists
 
 	if s.ListenAddress == nil {
 		s.ListenAddress = NewPointer(ServiceSettingsDefaultListenAndAddress)
